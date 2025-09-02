@@ -1,40 +1,46 @@
 package org.example;
 
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.*;
 import java.math.BigInteger;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 
-public class Alice {//B
+public class Alice {
 
-    public static void main(String[] args) throws IOException, ClassNotFoundException {
+    public static void main(String[] args) throws Exception {
 
         Socket socket = new Socket("127.0.0.1", 8080);
 
         ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
         ObjetoTroca objetoTroca = (ObjetoTroca) entrada.readObject();
-
-        System.out.println("objeto: " + " " + objetoTroca.getA() + " " + objetoTroca.getQ() + " "  + objetoTroca.getChavePublica());
-
-        ObjectOutputStream oout = new ObjectOutputStream(socket.getOutputStream());
+        System.out.println("Recebi: Q=" + objetoTroca.getQ() +
+                " A=" + objetoTroca.getA() +
+                " ChavePubBob=" + objetoTroca.getChavePublica());
 
         Util util = new Util();
-
         BigInteger chavePrivada = util.geraNumeroMenorQue(objetoTroca.getQ()).abs();
-        System.out.println("chave privada = " + chavePrivada);
-
         BigInteger chavePublicaAlice = objetoTroca.getA().modPow(chavePrivada, objetoTroca.getQ());
-        System.out.println("chavePublica = " + chavePublicaAlice);
 
-        BigInteger chaveSecretaAlice = chavePublicaAlice.modPow(chavePrivada, objetoTroca.getQ());
-        System.out.println("chaveSecretaAlice = " + chaveSecretaAlice);
-
-        oout.writeObject(chavePublicaAlice); //enviaei pro bob a publica aqui
+        ObjectOutputStream oout = new ObjectOutputStream(socket.getOutputStream());
+        oout.writeObject(chavePublicaAlice);
 
         BigInteger KdoAlice = objetoTroca.getChavePublica().modPow(chavePrivada, objetoTroca.getQ());
-        System.out.println("KdoAlice = " + KdoAlice);
+        System.out.println("K alice = " + KdoAlice);
 
+        byte[] keyBytes = Arrays.copyOf(KdoAlice.toByteArray(), 16);
+        SecretKeySpec aesKey = new SecretKeySpec(keyBytes, "AES");
 
+        byte[] arquivoCriptografado = (byte[]) entrada.readObject();
+
+        Cipher cipherAES = Cipher.getInstance("AES");
+        cipherAES.init(Cipher.DECRYPT_MODE, aesKey);
+        byte[] textoPlano = cipherAES.doFinal(arquivoCriptografado);
+        System.out.println(new String(textoPlano));
+
+        socket.close();
     }
 }
